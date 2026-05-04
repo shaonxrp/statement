@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enterprise Multi-Bank Statement v2.8</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;600&family=Inter:wght@400;700;800&display=swap');
+        
+        body { background: #0f172a; font-family: 'Inter', sans-serif; color: #334155; }
+        
+        .paper { background: white; min-height: 297mm; padding: 15mm 20mm; position: relative; box-shadow: 0 0 50px rgba(0,0,0,0.3); transition: all 0.4s ease; }
+        .font-mono-bank { font-family: 'Roboto Mono', monospace; font-size: 11px; }
+
+        /* Dynamic Bank Themes */
+        .theme-city { border-top: 12px solid #ed1c24; }
+        .theme-islami { border-top: 12px solid #00a651; }
+        .theme-asia { border-top: 12px solid #0054a6; }
+        .theme-ab { border-top: 12px solid #f7941d; }
+
+        @media print {
+            .no-print { display: none !important; }
+            body { background: white; padding: 0; }
+            .paper { box-shadow: none; margin: 0; padding: 10mm; width: 100%; border-top-width: 15px; }
+        }
+    </style>
+</head>
+<body class="p-0 md:p-8">
+
+    <div class="max-w-5xl mx-auto no-print bg-slate-900 text-white p-6 rounded-b-xl shadow-2xl mb-10 border-x border-b border-slate-700">
+        <div class="flex justify-between items-center mb-6">
+            <h1 class="text-xl font-extrabold text-sky-400 tracking-tight">BANK STATEMENT MASTER <span class="text-[10px] bg-sky-900 border border-sky-700 px-2 py-1 rounded ml-2 uppercase tracking-widest text-white font-normal">v2.8 Address Support</span></h1>
+            <div class="space-x-2">
+                <button onclick="clearStorage()" class="bg-rose-600 hover:bg-rose-500 text-xs px-4 py-2 rounded font-bold transition-all">RESET LEDGER</button>
+                <button onclick="window.print()" class="bg-sky-500 hover:bg-sky-400 text-xs px-6 py-2 rounded font-bold transition-all">EXPORT PDF</button>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4 bg-slate-800 p-4 rounded-lg border border-slate-700">
+            <div class="space-y-3">
+                <label class="block text-[10px] text-sky-400 uppercase font-bold italic">Bank Configuration</label>
+                <select id="bankSelect" onchange="updateUI()" class="w-full bg-slate-700 p-2 rounded border border-slate-600 text-sm outline-none focus:border-sky-500">
+                    <option value="city">The City Bank PLC</option>
+                    <option value="islami">Islami Bank Bangladesh PLC</option>
+                    <option value="asia">Bank Asia Limited</option>
+                    <option value="ab">AB Bank Limited</option>
+                </select>
+                <input id="bankAddrInput" oninput="render()" placeholder="Bank Branch Address (e.g. Gulshan Branch, Dhaka)" class="w-full bg-slate-700 p-2 rounded border border-slate-600 text-sm outline-none">
+            </div>
+            <div class="space-y-3">
+                <label class="block text-[10px] text-sky-400 uppercase font-bold italic">Account Holder Info</label>
+                <div class="grid grid-cols-2 gap-2">
+                    <input id="nameInput" oninput="render()" placeholder="Full Name" class="bg-slate-700 p-2 rounded border border-slate-600 text-sm outline-none">
+                    <input id="accInput" oninput="render()" placeholder="Account Number" class="bg-slate-700 p-2 rounded border border-slate-600 text-sm outline-none">
+                </div>
+                <input id="userAddrInput" oninput="render()" placeholder="Customer Address (e.g. House 12, Road 5, Dhanmondi)" class="w-full bg-slate-700 p-2 rounded border border-slate-600 text-sm outline-none">
+            </div>
+        </div>
+
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
+            <input type="date" id="txDate" class="bg-slate-700 p-2 rounded border border-slate-600 text-sm outline-none">
+            <input id="txDesc" placeholder="Description" class="bg-slate-700 p-2 rounded border border-slate-600 text-sm outline-none">
+            <input id="txDebit" type="number" placeholder="Debit" class="bg-slate-700 p-2 rounded border border-slate-600 text-sm outline-none">
+            <input id="txCredit" type="number" placeholder="Credit" class="bg-slate-700 p-2 rounded border border-slate-600 text-sm outline-none">
+            <button onclick="saveEntry()" class="bg-emerald-600 hover:bg-emerald-500 p-2 rounded font-bold transition-all">Add Entry</button>
+        </div>
+
+        <button onclick="autoFill()" class="w-full bg-indigo-600 hover:bg-indigo-500 py-2 rounded text-[10px] font-black uppercase tracking-widest">Generate 20x Realistic Data</button>
+    </div>
+
+    <div id="paper" class="max-w-5xl mx-auto paper theme-city">
+        
+        <div class="flex justify-between items-start border-b-2 border-slate-900 pb-6 mb-6">
+            <div>
+                <h2 id="bankName" class="text-3xl font-extrabold text-slate-900 tracking-tighter uppercase">The City Bank PLC</h2>
+                <p id="showBankAddr" class="text-[10px] text-slate-500 font-semibold italic">Branch Address Not Set</p>
+                <p id="bankTag" class="text-[9px] font-bold text-slate-400 tracking-[5px] uppercase mt-1">Electronic Record</p>
+            </div>
+            <div class="text-right">
+                <p class="text-[10px] text-slate-400 uppercase font-bold mb-1">Statement For</p>
+                <p id="showName" class="text-base font-extrabold text-slate-900 uppercase leading-tight">---</p>
+                <p id="showUserAddr" class="text-[10px] text-slate-500 max-w-[200px] ml-auto">Customer mailing address here</p>
+                <p id="showAcc" class="text-sm font-mono tracking-widest text-slate-700 mt-1 font-bold">---</p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-0 border border-slate-200 mb-8 overflow-hidden rounded-lg">
+            <div class="p-4 border-r border-slate-100 bg-slate-50">
+                <span class="block text-[9px] text-slate-400 uppercase font-bold">Withdrawals (-)</span>
+                <span id="sumDr" class="text-lg font-bold text-rose-600">0.00</span>
+            </div>
+            <div class="p-4 border-r border-slate-100 bg-slate-50">
+                <span class="block text-[9px] text-slate-400 uppercase font-bold">Deposits (+)</span>
+                <span id="sumCr" class="text-lg font-bold text-emerald-600">0.00</span>
+            </div>
+            <div class="p-4 bg-slate-900">
+                <span class="block text-[9px] text-slate-500 uppercase font-bold">Final Balance</span>
+                <span id="sumBal" class="text-lg font-bold text-white">0.00</span>
+            </div>
+        </div>
+
+        <table class="w-full">
+            <thead>
+                <tr class="border-b-2 border-slate-300 bg-slate-100">
+                    <th class="py-2 px-4 text-left text-[10px] text-slate-600 uppercase">Date</th>
+                    <th class="py-2 px-4 text-left text-[10px] text-slate-600 uppercase">Particulars</th>
+                    <th class="py-2 px-4 text-right text-[10px] text-slate-600 uppercase">Debit</th>
+                    <th class="py-2 px-4 text-right text-[10px] text-slate-600 uppercase">Credit</th>
+                    <th class="py-2 px-4 text-right text-[10px] text-slate-600 uppercase">Balance</th>
+                </tr>
+            </thead>
+            <tbody id="renderBox" class="font-mono-bank text-slate-800">
+                </tbody>
+        </table>
+
+        <div id="emptyMsg" class="text-center py-20 text-slate-200 italic font-bold text-2xl">NO RECORDS</div>
+
+        <div class="mt-20 border-t border-slate-200 pt-6 flex justify-between items-end">
+            <div class="text-[8px] text-slate-400 leading-relaxed">
+                <p>Digital Ref: <span id="refCode" class="font-bold"></span> | Generated: <span id="timeRef" class="font-bold"></span></p>
+                <p>This is a computer generated statement and requires no signature.</p>
+            </div>
+            <div class="text-right border-l pl-4 border-slate-200">
+                <p class="text-[9px] font-black text-slate-800 uppercase tracking-widest">E-VERIFIED</p>
+                <p class="text-[8px] text-slate-400 italic">Core Banking System</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let db = JSON.parse(localStorage.getItem('bank_master_v28')) || [];
+
+        function updateUI() {
+            const b = document.getElementById("bankSelect").value;
+            const p = document.getElementById("paper");
+            const bn = document.getElementById("bankName");
+            p.className = "max-w-5xl mx-auto paper";
+            if(b === 'city') { p.classList.add('theme-city'); bn.innerText = "The City Bank PLC"; }
+            if(b === 'islami') { p.classList.add('theme-islami'); bn.innerText = "Islami Bank Bangladesh PLC"; }
+            if(b === 'asia') { p.classList.add('theme-asia'); bn.innerText = "Bank Asia Limited"; }
+            if(b === 'ab') { p.classList.add('theme-ab'); bn.innerText = "AB Bank Limited"; }
+            render();
+        }
+
+        function saveEntry() {
+            const date = document.getElementById("txDate").value;
+            const desc = document.getElementById("txDesc").value;
+            const dr = parseFloat(document.getElementById("txDebit").value) || 0;
+            const cr = parseFloat(document.getElementById("txCredit").value) || 0;
+            if(!date || !desc || (dr === 0 && cr === 0)) return alert("Fill data!");
+            db.push({ date, desc, dr, cr });
+            localStorage.setItem('bank_master_v28', JSON.stringify(db));
+            document.getElementById("txDesc").value = "";
+            document.getElementById("txDebit").value = "";
+            document.getElementById("txCredit").value = "";
+            render();
+        }
+
+        function autoFill() {
+            db = [];
+            const items = ["Opening Balance", "ATM Cash Out", "Freelance Payment", "Daraz Online Order", "Rent Payment", "Salary Credit", "Foodpanda Order", "Mobile Recharge", "Bkash Transfer", "Utility Bill", "Gas Bill", "Shopping", "Uber Fare", "Investment", "Netflix", "Medication", "Gym Fee", "Refund", "Service Charge", "Final Interest"];
+            let today = new Date();
+            for(let i=0; i<20; i++) {
+                let d = new Date(); d.setDate(today.getDate() - (i*2));
+                let isCr = (i===0 || i===5 || i===17);
+                let amt = isCr ? (30000 + Math.floor(Math.random()*20000)) : (500 + Math.floor(Math.random()*3000));
+                db.push({ date: d.toISOString().split('T')[0], desc: items[i], dr: isCr?0:amt, cr: isCr?amt:0 });
+            }
+            localStorage.setItem('bank_master_v28', JSON.stringify(db));
+            render();
+        }
+
+        function render() {
+            // Address Sync
+            document.getElementById("showBankAddr").innerText = document.getElementById("bankAddrInput").value || "Branch Address Not Set";
+            document.getElementById("showUserAddr").innerText = document.getElementById("userAddrInput").value || "Customer Address Not Set";
+            document.getElementById("showName").innerText = document.getElementById("nameInput").value || "UNSPECIFIED";
+            document.getElementById("showAcc").innerText = document.getElementById("accInput").value || "0000-000000-000";
+            
+            const box = document.getElementById("renderBox");
+            const empty = document.getElementById("emptyMsg");
+            document.getElementById("refCode").innerText = Math.random().toString(36).substring(7).toUpperCase();
+            document.getElementById("timeRef").innerText = new Date().toLocaleString();
+
+            box.innerHTML = "";
+            let bal = 0, tDr = 0, tCr = 0;
+            if(db.length > 0) {
+                empty.style.display = "none";
+                db.sort((a,b) => new Date(a.date) - new Date(b.date));
+                db.forEach(item => {
+                    bal += (item.cr - item.dr); tDr += item.dr; tCr += item.cr;
+                    box.innerHTML += `
+                        <tr class="border-b border-slate-100">
+                            <td class="py-2 px-4 font-bold text-slate-500">${item.date}</td>
+                            <td class="py-2 px-4 font-bold uppercase text-slate-700">${item.desc}</td>
+                            <td class="py-2 px-4 text-right text-rose-500">${item.dr>0?item.dr.toLocaleString():'-'}</td>
+                            <td class="py-2 px-4 text-right text-emerald-600">${item.cr>0?item.cr.toLocaleString():'-'}</td>
+                            <td class="py-2 px-4 text-right font-black text-slate-900">${bal.toLocaleString()}</td>
+                        </tr>`;
+                });
+            } else { empty.style.display = "block"; }
+            document.getElementById("sumDr").innerText = tDr.toLocaleString();
+            document.getElementById("sumCr").innerText = tCr.toLocaleString();
+            document.getElementById("sumBal").innerText = bal.toLocaleString();
+        }
+
+        function clearStorage() { if(confirm("Clear ledger?")) { localStorage.removeItem('bank_master_v28'); db = []; render(); } }
+        window.onload = () => { updateUI(); render(); };
+    </script>
+</body>
+</html>
